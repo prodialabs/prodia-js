@@ -146,7 +146,7 @@ export const createProdia = ({
 			"job.json",
 		);
 
-		do {
+		while (true) {
 			response = await fetch(`${baseUrl}/job`, {
 				method: "POST",
 				headers: {
@@ -158,15 +158,25 @@ export const createProdia = ({
 				body: formData,
 			});
 
-			// we bail from the loop if we get a 2xx response to avoid sleeping unnecessarily.
 			if (response.status >= 200 && response.status < 300) {
 				break;
 			}
 
 			if (response.status === 429) {
 				retries += 1;
-			} else if (response.status < 200 || response.status > 299) {
+			} else {
 				errors += 1;
+			}
+
+			// bail before sleeping if we won't send another request.
+			if (
+				response.status === 400 ||
+				response.status === 401 ||
+				response.status === 403 ||
+				errors > maxErrors ||
+				retries > maxRetries
+			) {
+				break;
 			}
 
 			const retryAfter = Number(response.headers.get("Retry-After")) || 1;
@@ -174,14 +184,7 @@ export const createProdia = ({
 			await new Promise((resolve) =>
 				setTimeout(resolve, retryAfter * 1000)
 			);
-		} while (
-			response.status !== 400 &&
-			response.status !== 401 &&
-			response.status !== 403 &&
-			(response.status < 200 || response.status > 299) &&
-			errors <= maxErrors &&
-			retries <= maxRetries
-		);
+		}
 
 		if (response.status === 429) {
 			throw new ProdiaCapacityError(
